@@ -285,98 +285,23 @@ class RoomSession {
     });
   }
 
-  /// Enable camera AND microphone on room entry.
+  /// Turn the camera and microphone on at room entry, reporting which came on.
   ///
-  /// Join-unmuted, reversing the previous Zoom-style join-muted default at
-  /// Nick's request (2026-08-30). The world is meant to be a place you walk
-  /// into and talk in; making speech opt-in each time taxed the thing the room
-  /// is FOR, and proximity already scopes who hears you.
+  /// Each is independent: a player whose camera fails still joins with the mic
+  /// on. Never throws, so missing media can't interrupt a join or a reconnect.
   ///
-  /// The original rationale is preserved because it names a real hazard, not a
-  /// hypothetical one: several co-located devices with live mics and speakers
-  /// in one room is an audio-feedback loop. That risk is now carried by the
-  /// operator of a co-located demo, who mutes via the toolbar toggle
-  /// (`_MicMuteButton`, main.dart), rather than by every remote player every
-  /// time they enter.
-  Future<void> enableMedia() async {
-    // Settle BOTH tracks independently rather than `Future.wait`ing on the
-    // raw futures.
-    //
-    // `Future.wait` rejects on the FIRST error without cancelling its
-    // sibling. Under the old join-muted default that was near-cosmetic: a
-    // camera failure propagated while the microphone had never been asked to
-    // turn on. Join-unmuted changes the failure mode into a privacy one — the
-    // mic can publish successfully, the camera can fail, and the throw then
-    // skips the `MediaEnabled` dispatch and surfaces to the caller as
-    // "Camera/mic setup failed" (main.dart Wire C) while the user is live on
-    // mic and has been told the opposite.
-    final outcomes = await Future.wait([
-      _settle('camera on', liveKitService.setCameraEnabled(true)),
-      _settle('microphone on', liveKitService.setMicrophoneEnabled(true)),
-    ]);
-    final cameraOn = outcomes[0];
-    final micOn = outcomes[1];
-
-    if (cameraOn && micOn) {
-      dispatch([MediaEnabled()]);
-      return;
+  /// Several devices in one physical room with live mics and speakers will feed
+  /// back; whoever runs such a setup mutes from the toolbar.
+  Future<({bool camera, bool microphone})> enableMedia() async {
+    final (camera, microphone) = await (
+      liveKitService.setCameraEnabled(true),
+      liveKitService.setMicrophoneEnabled(true),
+    ).wait;
+    if (camera || microphone) {
+      dispatch([MediaEnabled(camera: camera, microphone: microphone)]);
     }
-
-    // PARTIAL FAILURE — FAIL CLOSED: roll the surviving track back off.
-    //
-    // An earlier revision of this fix only made the ERROR MESSAGE honest and
-    // left the successful track publishing. That fixed the reporting half and
-    // left the behaviour half in place: with join-unmuted, a camera failure
-    // plus a microphone success meant the caller logged "Camera/mic setup
-    // failed" (main.dart Wire C) while a live mic broadcast to the room. The
-    // user is told setup failed; the correct meaning of that sentence is that
-    // nothing is publishing.
-    //
-    // Media the user has been told is off must not be on. Rollback is
-    // best-effort — if it also fails there is nothing further this layer can
-    // do — so its outcome is named in the error rather than swallowed.
-    final rolledBack = <String>[];
-    final rollbackFailed = <String>[];
-    if (cameraOn) {
-      (await _settle('camera rollback', liveKitService.setCameraEnabled(false)))
-          ? rolledBack.add('camera')
-          : rollbackFailed.add('camera');
-    }
-    if (micOn) {
-      (await _settle('microphone rollback', liveKitService.setMicrophoneEnabled(false)))
-          ? rolledBack.add('microphone')
-          : rollbackFailed.add('microphone');
-    }
-
-    // No MediaEnabled dispatch on this path: nothing is (intentionally) live,
-    // so recording "media enabled" would put a false statement in the log.
-    throw StateError(
-      'enableMedia failed: camera=${cameraOn ? 'ok' : 'FAILED'}, '
-      'microphone=${micOn ? 'ok' : 'FAILED'}'
-      '${rolledBack.isEmpty ? '' : '; rolled back ${rolledBack.join(" + ")}'}'
-      '${rollbackFailed.isEmpty ? '' : '; ROLLBACK FAILED for '
-          '${rollbackFailed.join(" + ")} — may still be publishing'}',
-    );
+    return (camera: camera, microphone: microphone);
   }
-
-  /// Run [op] and report whether it landed, never rethrowing.
-  ///
-  /// Exists so one track's failure cannot mask the other's success — see
-  /// [enableMedia].
-  ///
-  /// [what] names the leg so the CAUSE survives the collapse to a boolean. The
-  /// `StateError` this feeds says WHICH leg failed and cannot say why: a
-  /// permission denial, a device already in use and a disposed-room error are
-  /// one `false` by the time it is thrown. Join-unmuted has never yet failed in
-  /// a logged room, so the first real failure is the one that will most need
-  /// the reason, and it only exists here.
-  static Future<bool> _settle(String what, Future<void> op) => op.then(
-        (_) => true,
-        onError: (Object e, StackTrace st) {
-          _log.warning('$what failed', e, st);
-          return false;
-        },
-      );
 
   // ---------------------------------------------------------------------------
   // Reconnection

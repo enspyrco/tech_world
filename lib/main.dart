@@ -579,8 +579,12 @@ class _MyAppState extends State<MyApp> {
             wires.start(Wire.camera);
             final wireC = () async {
               try {
-                await _session!.enableMedia();
-                wires.complete(Wire.camera);
+                final media = await _session!.enableMedia();
+                if (media.camera && media.microphone) {
+                  wires.complete(Wire.camera);
+                } else {
+                  wires.error(Wire.camera);
+                }
               } catch (e) {
                 _log.warning('Camera/mic setup failed', e);
                 wires.error(Wire.camera);

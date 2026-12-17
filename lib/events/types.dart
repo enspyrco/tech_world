@@ -974,10 +974,16 @@ final class HelpRequested extends AppEvent {
   PiiPolicy get piiPolicy => PiiPolicy.none;
 }
 
-/// Camera and microphone were enabled for the room.
+/// The camera, the microphone or both came on at room entry.
 final class MediaEnabled extends AppEvent {
-  MediaEnabled({DateTime? timestamp})
-      : timestamp = timestamp ?? DateTime.now();
+  MediaEnabled({
+    required this.camera,
+    required this.microphone,
+    DateTime? timestamp,
+  }) : timestamp = timestamp ?? DateTime.now();
+
+  final bool camera;
+  final bool microphone;
 
   @override
   final DateTime timestamp;
@@ -985,6 +991,8 @@ final class MediaEnabled extends AppEvent {
   @override
   Map<String, dynamic> toJson() => {
         'type': 'media_enabled',
+        'camera': camera,
+        'microphone': microphone,
         'timestamp': timestamp.toIso8601String(),
       };
 
