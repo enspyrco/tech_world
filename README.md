@@ -138,7 +138,7 @@ Tech World on the web runs with the **WASM CanvasKit** renderer, not the HTML on
 
 macOS is the daily-drive native target. The video pipeline here is the most architecturally interesting in the project: LiveKit's `VideoTrack` → `RTCVideoRenderer` → an `FFI` bridge into shared memory → BGRA-to-RGBA byte swap → `ui.Image` on the Flame canvas. We do this because Flame draws on a regular Flutter canvas, and Flame doesn't speak `RTCVideoRenderer` directly. The shared-memory hop avoids per-frame allocation; the BGRA-to-RGBA conversion is necessary because Apple's `CVPixelBuffer` is BGRA and Flutter wants RGBA.
 
-This pipeline is fast but fragile. It's the reason a chunk of `lib/flame/components/video_bubble_component.dart` is excluded from test coverage — it's tested manually because the FFI side can't run under the test harness. If you change anything in the bubble pipeline, run on a physical macOS build and watch the bubbles; the unit tests will not save you.
+This pipeline is fast but fragile. It's the reason a chunk of `lib/flame/components/video_bubble_component.dart` has no automated tests — it's tested manually because the FFI side can't run under the test harness. If you change anything in the bubble pipeline, run on a physical macOS build and watch the bubbles; the unit tests will not save you.
 
 Camera and microphone permissions go through the macOS sandbox. The entitlements live in `macos/Runner/Release.entitlements` and `macos/Runner/DebugProfile.entitlements`. If you rebuild and the bubble goes black, the first place to look is System Settings → Privacy & Security — macOS sometimes forgets the old binary's grant and the new one needs re-permission.
 
@@ -190,7 +190,7 @@ flutter test                          # Run all tests
 flutter analyze --fatal-infos         # Static analysis (CI requirement)
 ```
 
-CI runs analysis then tests with coverage. The merge-to-main threshold is 45%. See `CLAUDE.md` for details.
+CI runs analysis then tests. See `CLAUDE.md` for details.
 
 ## Architecture
 

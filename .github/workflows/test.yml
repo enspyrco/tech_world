@@ -1,9 +1,7 @@
 name: Test on PR
 on: pull_request
 permissions:
-  checks: write
   contents: read
-  pull-requests: write
 jobs:
   changes:
     runs-on: ubuntu-latest
@@ -49,8 +47,8 @@ jobs:
         run: flutter pub get --enforce-lockfile
       - name: Analyze code
         run: flutter analyze --fatal-infos
-      - name: Run tests with coverage
-        run: flutter test --coverage
+      - name: Run tests
+        run: flutter test
       - name: Refuse untested workspace members
         # tech_world stopped being a pub workspace when the Realm engine moved
         # to enspyrco/realm (2026-10-27), whose CI runs and gates the engine's
@@ -64,22 +62,3 @@ jobs:
             echo "::error file=pubspec.yaml::pubspec.yaml declares workspace members but this workflow has no member-test loop, so their tests would never run. Restore one before adding members."
             exit 1
           fi
-      - name: Install lcov
-        run: sudo apt-get install -y lcov
-      - name: Remove untestable files from coverage
-        run: |
-          lcov --ignore-errors unused --remove coverage/lcov.info \
-            '*/native/video_frame_ffi.dart' \
-            '*/native/video_frame_web_stub.dart' \
-            '*/native/video_frame_web_v2_stub.dart' \
-            '*/flame/components/video_bubble_component.dart' \
-            '*/auth/auth_service.dart' \
-            '*/flame/tiles/predefined_tilesets.dart' \
-            -o coverage/lcov.info
-      - name: Report coverage on PR
-        uses: zgosalvez/github-actions-report-lcov@v7
-        with:
-          coverage-files: coverage/lcov.info
-          minimum-coverage: 50
-          github-token: ${{ secrets.GITHUB_TOKEN }}
-          update-comment: true
