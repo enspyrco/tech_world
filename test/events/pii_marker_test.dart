@@ -230,7 +230,7 @@ void main() {
         ),
         LiveKitDisconnected(),
         HelpRequested(challengeId: CodeRef(CodeChallengeId.values.first)),
-        MediaEnabled(),
+        MediaEnabled(camera: true, microphone: true),
         RemoteDoorUnlocked(doorX: 0, doorY: 0),
       ];
 
@@ -496,7 +496,7 @@ void main() {
     });
 
     test('MediaEnabled is not PII', () {
-      expect(MediaEnabled().piiPolicy, PiiPolicy.none);
+      expect(MediaEnabled(camera: true, microphone: true).piiPolicy, PiiPolicy.none);
     });
   });
 
@@ -531,7 +531,7 @@ void main() {
       registerRemoteSink(received.add);
 
       final ev1 = DoorUnlocked(doorX: 1, doorY: 2);
-      final ev2 = MediaEnabled();
+      final ev2 = MediaEnabled(camera: true, microphone: true);
       dispatch([ev1, ev2]);
 
       expect(received, hasLength(2));
@@ -591,7 +591,7 @@ void main() {
       registerRemoteAsyncSink((event) async => received.add(event));
 
       final ev1 = DoorUnlocked(doorX: 1, doorY: 2);
-      final ev2 = MediaEnabled();
+      final ev2 = MediaEnabled(camera: true, microphone: true);
       dispatch([ev1, ev2]);
       await Future<void>.delayed(Duration.zero);
 

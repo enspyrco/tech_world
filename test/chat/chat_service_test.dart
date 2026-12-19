@@ -2324,10 +2324,10 @@ class FakeLiveKitService implements LiveKitService {
   Future<void> disconnect() async {}
 
   @override
-  Future<void> setCameraEnabled(bool enabled) async {}
+  Future<bool> setCameraEnabled(bool enabled) async => true;
 
   @override
-  Future<void> setMicrophoneEnabled(bool enabled) async {}
+  Future<bool> setMicrophoneEnabled(bool enabled) async => true;
 
   @override
   Future<void> setScreenShareEnabled(bool enabled,

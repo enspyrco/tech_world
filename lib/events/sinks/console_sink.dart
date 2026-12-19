@@ -119,7 +119,8 @@ void consoleSink(AppEvent event) {
       'LiveKitDisconnected${reason != null ? ': $reason' : ''}',
     HelpRequested(:final challengeId) =>
       'HelpRequested: ${challengeId.wireName}',
-    MediaEnabled() => 'MediaEnabled',
+    MediaEnabled(:final camera, :final microphone) =>
+      'MediaEnabled(camera: $camera, microphone: $microphone)',
     RemoteDoorUnlocked(:final doorX, :final doorY) =>
       'RemoteDoorUnlocked: ($doorX, $doorY)',
     // Chat

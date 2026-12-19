@@ -354,29 +354,40 @@ class LiveKitTransport {
   /// See [cameraEnabled] for lifecycle. Tracks every [setMicrophoneEnabled].
   final ValueNotifier<bool> micEnabled = ValueNotifier<bool>(false);
 
-  /// Enable/disable local camera
-  Future<void> setCameraEnabled(bool enabled) async {
-    if (_room?.localParticipant == null) return;
+  /// Enable/disable local camera, reporting whether the change landed.
+  ///
+  /// Never throws: a failure (permission denied, no device, not connected) is
+  /// logged and returned as `false`.
+  Future<bool> setCameraEnabled(bool enabled) async {
+    final participant = localParticipant;
+    if (participant == null) return false;
     try {
-      await _room!.localParticipant!.setCameraEnabled(enabled);
+      await participant.setCameraEnabled(enabled);
       // Only reflect state after the toggle actually lands, so a failed
       // enable (e.g. permission denied) leaves the button showing muted.
       cameraEnabled.value = enabled;
       _log.info('Camera ${enabled ? 'enabled' : 'disabled'}');
+      return true;
     } catch (e) {
       _log.warning('Failed to set camera', e);
+      return false;
     }
   }
 
-  /// Enable/disable local microphone
-  Future<void> setMicrophoneEnabled(bool enabled) async {
-    if (_room?.localParticipant == null) return;
+  /// Enable/disable local microphone, reporting whether the change landed.
+  ///
+  /// Never throws; see [setCameraEnabled].
+  Future<bool> setMicrophoneEnabled(bool enabled) async {
+    final participant = localParticipant;
+    if (participant == null) return false;
     try {
-      await _room!.localParticipant!.setMicrophoneEnabled(enabled);
+      await participant.setMicrophoneEnabled(enabled);
       micEnabled.value = enabled;
       _log.info('Microphone ${enabled ? 'enabled' : 'disabled'}');
+      return true;
     } catch (e) {
       _log.warning('Failed to set microphone', e);
+      return false;
     }
   }
 

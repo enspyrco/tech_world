@@ -40,7 +40,7 @@ List<AppEvent> allSampleEvents() => [
       ),
       TerminalClosed(),
       AvatarSelected(avatarId: 'wizard_blue'),
-      MediaEnabled(),
+      MediaEnabled(camera: true, microphone: true),
       // Room
       RoomJoined(roomId: 'room_01', roomName: "The Wizard's Tower"),
       RoomLeft(roomId: 'room_01'),
@@ -233,11 +233,13 @@ void main() {
   });
 
   group('MediaEnabled', () {
-    test('serializes with type and timestamp only', () {
-      dispatch([MediaEnabled()]);
+    test('serializes which tracks came on', () {
+      dispatch([MediaEnabled(camera: false, microphone: true)]);
       final json = captured[0].toJson();
       expect(json['type'], 'media_enabled');
-      expect(json.keys.toSet(), {'type', 'timestamp'});
+      expect(json['camera'], isFalse);
+      expect(json['microphone'], isTrue);
+      expect(json.keys.toSet(), {'type', 'camera', 'microphone', 'timestamp'});
     });
   });
 
@@ -676,7 +678,7 @@ void main() {
         AvatarSelected(avatarId: 'wizard_blue'),
         RoomJoined(roomId: 'r1', roomName: "The Wizard's Tower"),
         LiveKitConnected(roomName: 'l_room'),
-        MediaEnabled(),
+        MediaEnabled(camera: true, microphone: true),
         BotJoined(identity: 'bot-claude'),
         PlayerMoved(destX: 12, destY: 8),
         PlayerEnteredProximity(playerId: 'user_2'),
