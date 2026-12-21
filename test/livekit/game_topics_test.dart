@@ -234,10 +234,9 @@ void main() {
       expect(ack, (ackerId: 'real', messageId: 'm1'));
     });
 
-    test('mention ack without a transport sender keeps the legacy "unknown"',
-        () {
+    test('mention ack without a transport sender is dropped', () {
       expect(mentionAckTopic.decode(_msg('mention-ack', {'messageId': 'm1'})),
-          (ackerId: 'unknown', messageId: 'm1'));
+          isNull);
     });
   });
 
