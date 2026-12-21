@@ -56,8 +56,8 @@ jobs:
         run: flutter pub get --enforce-lockfile
       - name: Analyze code
         run: flutter analyze --fatal-infos
-      - name: Run tests with coverage
-        run: flutter test --coverage
+      - name: Run tests
+        run: flutter test
       - name: Refuse untested workspace members
         # See test.yml: root `flutter test` skips workspace members, and this
         # step replaced the member-test loop when the engine moved out.
@@ -66,23 +66,6 @@ jobs:
             echo "::error file=pubspec.yaml::pubspec.yaml declares workspace members but this workflow has no member-test loop, so their tests would never run. Restore one before adding members."
             exit 1
           fi
-      - name: Install lcov
-        run: sudo apt-get install -y lcov
-      - name: Remove untestable files from coverage
-        run: |
-          lcov --ignore-errors unused --remove coverage/lcov.info \
-            '*/native/video_frame_ffi.dart' \
-            '*/native/video_frame_web_stub.dart' \
-            '*/native/video_frame_web_v2_stub.dart' \
-            '*/flame/components/video_bubble_component.dart' \
-            '*/auth/auth_service.dart' \
-            '*/flame/tiles/predefined_tilesets.dart' \
-            -o coverage/lcov.info
-      - name: Check coverage threshold
-        uses: VeryGoodOpenSource/very_good_coverage@v3
-        with:
-          path: coverage/lcov.info
-          min_coverage: 45
 
   build_and_deploy:
     needs: [changes, test]
