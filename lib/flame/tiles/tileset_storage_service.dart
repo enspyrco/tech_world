@@ -30,7 +30,5 @@ class TilesetStorageService {
   ///
   /// Callers treat a missing tileset as blank tiles.
   Future<Uint8List?> downloadTilesetImage(String tilesetId) =>
-      _storage.download(
-        BlobRef(backend: StorageBackendId.firebase, path: _path(tilesetId)),
-      );
+      _storage.download(_storage.refAt(_path(tilesetId)));
 }

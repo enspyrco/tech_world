@@ -112,6 +112,10 @@ class _MemoryStorage implements StorageProvider {
   }
 
   @override
+  BlobRef refAt(String path) =>
+      BlobRef(backend: StorageBackendId.firebase, path: path);
+
+  @override
   Future<Uint8List?> download(BlobRef ref) async => _blobs[ref.path];
 
   @override

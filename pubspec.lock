@@ -1200,8 +1200,8 @@ packages:
     dependency: "direct main"
     description:
       path: "packages/realm_core"
-      ref: "2a3535f09677cee2adf651864a579dd9c58f2f80"
-      resolved-ref: "2a3535f09677cee2adf651864a579dd9c58f2f80"
+      ref: "2870d6bf2a47ccdcbea21fef48ece985bfe86b04"
+      resolved-ref: "2870d6bf2a47ccdcbea21fef48ece985bfe86b04"
       url: "https://github.com/enspyrco/realm.git"
     source: git
     version: "0.0.1"
@@ -1209,8 +1209,8 @@ packages:
     dependency: "direct main"
     description:
       path: "packages/realm_firebase"
-      ref: "2a3535f09677cee2adf651864a579dd9c58f2f80"
-      resolved-ref: "2a3535f09677cee2adf651864a579dd9c58f2f80"
+      ref: "2870d6bf2a47ccdcbea21fef48ece985bfe86b04"
+      resolved-ref: "2870d6bf2a47ccdcbea21fef48ece985bfe86b04"
       url: "https://github.com/enspyrco/realm.git"
     source: git
     version: "0.0.1"
