@@ -300,6 +300,7 @@ final class EmoteTopic
 }
 
 /// The acker is the transport sender, so a peer can only ack its own mention.
+/// A message with no sender is dropped, as for [EmoteTopic].
 final class MentionAckTopic
     with JsonEncoding<OutgoingMentionAck>, JsonDecoding<MentionAck>
     implements TopicEncoder<OutgoingMentionAck>, TopicDecoder<MentionAck> {
@@ -322,7 +323,9 @@ final class MentionAckTopic
   MentionAck? fromJson(Map<String, dynamic> json, DataChannelMessage message) {
     final messageId = ChatMessage.asStringOrNull(json['messageId']);
     if (messageId == null) return null;
-    return (ackerId: message.senderId ?? 'unknown', messageId: messageId);
+    final ackerId = message.senderId;
+    if (ackerId == null) return null;
+    return (ackerId: ackerId, messageId: messageId);
   }
 }
 
