@@ -1,194 +1,148 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:logging/logging.dart';
+import 'package:realm_core/realm_core.dart';
+import 'package:realm_firebase/realm_firebase.dart';
 import 'package:tech_world/flame/maps/game_map.dart';
 import 'package:tech_world/flame/maps/predefined_maps.dart';
-import 'package:tech_world/flame/maps/tile_map_format.dart';
 import 'package:tech_world/rooms/room_data.dart';
 
 final _log = Logger('RoomService');
 
-/// Firestore CRUD service for rooms.
-///
-/// Follows the same pattern as [UserProfileService] — constructor-injected
-/// collection reference for testability, simple async methods.
+/// The world-config key holding the Wizard's Tower map version.
+const _mapVersionKey = 'mapVersion';
+
+const _wizardsTowerName = "The Wizard's Tower";
+
+/// Tech World's room operations, written through realm's [RoomConfigStore].
 class RoomService {
-  RoomService({CollectionReference<Map<String, dynamic>>? collection})
-      : _collection =
-            collection ?? FirebaseFirestore.instance.collection('rooms');
+  RoomService({required RoomConfigStore store, required WorldTypeId worldType})
+      : _store = store,
+        _worldType = worldType;
 
-  final CollectionReference<Map<String, dynamic>> _collection;
+  /// A service over the Firestore `rooms` collection, or [collection] in tests.
+  factory RoomService.firestore({
+    CollectionReference<Map<String, Object?>>? collection,
+  }) {
+    final registry = WorldTypeRegistry();
+    final techWorld = registry.register(
+      'tech_world',
+      // Tech World builds its own world; it never asks the registry for one.
+      (_) => throw UnsupportedError(
+          'Tech World rooms are not instantiated through the registry'),
+    );
+    return RoomService(
+      store: FirestoreRoomConfigStore(
+        worldTypeRegistry: registry,
+        collection: collection,
+      ),
+      worldType: techWorld,
+    );
+  }
 
-  /// Create a new room and return the created [RoomData] with its Firestore ID.
+  final RoomConfigStore _store;
+  final WorldTypeId _worldType;
+
+  /// Creates a public room and returns it with its assigned ID.
+  ///
+  /// Public because the lobby lists only public rooms; realm's default is
+  /// private.
   Future<RoomData> createRoom({
     required String name,
     required String ownerId,
     required String ownerDisplayName,
     required GameMap map,
-    bool isPublic = true,
   }) async {
-    final room = RoomData(
-      id: '', // Placeholder — Firestore will assign the real ID.
-      name: name,
-      ownerId: ownerId,
+    final room = await _store.createRoom(NewRoomSpec(
+      displayName: name,
+      worldType: _worldType,
+      ownerId: UserId(ownerId),
       ownerDisplayName: ownerDisplayName,
-      isPublic: isPublic,
-      mapData: map,
-    );
-
-    final data = room.toFirestore();
-    data['createdAt'] = FieldValue.serverTimestamp();
-    data['updatedAt'] = FieldValue.serverTimestamp();
-
-    final docRef = await _collection.add(data);
-
-    // Return a copy with the real Firestore document ID.
-    return RoomData(
-      id: docRef.id,
-      name: name,
-      ownerId: ownerId,
-      ownerDisplayName: ownerDisplayName,
-      editorIds: room.editorIds,
-      isPublic: isPublic,
-      mapData: map,
-    );
+      visibility: RoomVisibility.public,
+      worldConfig: {RoomData.mapDataKey: RoomData.mapDataJson(map)},
+    ));
+    return RoomData.fromDescriptor(room);
   }
 
-  /// Update the map data for an existing room.
-  Future<void> updateRoomMap(String roomId, GameMap map) async {
-    final fullJson = _mapDataJson(map);
-    await _collection.doc(roomId).update({
-      'mapData': fullJson,
-      'updatedAt': FieldValue.serverTimestamp(),
-    });
-  }
-
-  /// Update the room name.
-  Future<void> updateRoomName(String roomId, String name) async {
-    await _collection.doc(roomId).update({
-      'name': name,
-      'updatedAt': FieldValue.serverTimestamp(),
-    });
-  }
-
-  /// Atomically update both map data and name in a single Firestore write.
+  /// Saves the map and the name together, in one write.
   Future<void> updateRoomMapAndName(
     String roomId,
     GameMap map,
     String name,
-  ) async {
-    await _collection.doc(roomId).update({
-      'mapData': _mapDataJson(map),
-      'name': name,
-      'updatedAt': FieldValue.serverTimestamp(),
-    });
+  ) =>
+      _store.updateRoomMetadata(
+        RoomId(roomId),
+        RoomMetadataPatch(displayName: name),
+        worldConfig: {RoomData.mapDataKey: RoomData.mapDataJson(map)},
+      );
+
+  /// Deletes a room. Only the owner should call this.
+  Future<void> deleteRoom(String roomId) => _store.deleteRoom(RoomId(roomId));
+
+  /// Every public room, sorted by name.
+  Future<List<RoomData>> listPublicRooms() =>
+      _list(minVisibility: RoomVisibility.public);
+
+  /// Rooms owned by [userId], sorted by name.
+  Future<List<RoomData>> listMyRooms(String userId) =>
+      _list(ownedBy: UserId(userId));
+
+  Future<List<RoomData>> _list({
+    UserId? ownedBy,
+    RoomVisibility? minVisibility,
+  }) async {
+    final rooms = await _store.listRooms(
+      ownedBy: ownedBy,
+      minVisibility: minVisibility,
+    );
+    return [for (final room in rooms) RoomData.fromDescriptor(room)]
+      ..sort((a, b) => a.name.compareTo(b.name));
   }
 
-  /// Delete a room. Only the owner should call this.
-  Future<void> deleteRoom(String roomId) async {
-    await _collection.doc(roomId).delete();
-  }
+  /// Grants [userId] edit rights on the room.
+  Future<void> addEditor(String roomId, String userId) =>
+      _store.addEditor(RoomId(roomId), UserId(userId));
 
-  /// Fetch a single room by ID. Returns `null` if not found.
-  Future<RoomData?> getRoom(String roomId) async {
-    final doc = await _collection.doc(roomId).get();
-    if (!doc.exists || doc.data() == null) return null;
-    return RoomData.fromFirestore(doc);
-  }
+  /// Revokes [userId]'s edit rights on the room.
+  Future<void> removeEditor(String roomId, String userId) =>
+      _store.removeEditor(RoomId(roomId), UserId(userId));
 
-  /// List all public rooms, ordered by most recently updated.
-  Future<List<RoomData>> listPublicRooms() async {
-    final snapshot = await _collection
-        .where('isPublic', isEqualTo: true)
-        .orderBy('updatedAt', descending: true)
-        .limit(50)
-        .get();
-    return snapshot.docs.map(RoomData.fromFirestore).toList();
-  }
-
-  /// List rooms owned by the given user, ordered by most recently updated.
-  Future<List<RoomData>> listMyRooms(String userId) async {
-    final snapshot = await _collection
-        .where('ownerId', isEqualTo: userId)
-        .orderBy('updatedAt', descending: true)
-        .limit(50)
-        .get();
-    return snapshot.docs.map(RoomData.fromFirestore).toList();
-  }
-
-  /// Add a user to the editor list (Firestore arrayUnion).
-  Future<void> addEditor(String roomId, String userId) async {
-    await _collection.doc(roomId).update({
-      'editorIds': FieldValue.arrayUnion([userId]),
-      'updatedAt': FieldValue.serverTimestamp(),
-    });
-  }
-
-  /// Remove a user from the editor list (Firestore arrayRemove).
-  Future<void> removeEditor(String roomId, String userId) async {
-    await _collection.doc(roomId).update({
-      'editorIds': FieldValue.arrayRemove([userId]),
-      'updatedAt': FieldValue.serverTimestamp(),
-    });
-  }
-
-  /// Toggle public visibility.
-  Future<void> setPublic(String roomId, {required bool isPublic}) async {
-    await _collection.doc(roomId).update({
-      'isPublic': isPublic,
-      'updatedAt': FieldValue.serverTimestamp(),
-    });
-  }
-
-  /// Build the `mapData` JSON without `id`/`name` (those live at the room level).
-  static Map<String, dynamic> _mapDataJson(GameMap map) {
-    final json = TileMapFormat.toJson(map);
-    json.remove('id');
-    json.remove('name');
-    return json;
-  }
-
-  /// Ensure the Wizard's Tower public room exists with current map data.
+  /// Ensures the Wizard's Tower public room exists with current map data.
   ///
-  /// Uses a version string stored in the Firestore document to skip updates
-  /// when the map definition hasn't changed. Bump [_wizardsTowerVersion] in
-  /// `predefined_maps.dart` whenever the tower layout changes.
+  /// The room stores the map version it was written with, so an unchanged
+  /// layout costs no write. Bump [wizardsTowerVersion] in `predefined_maps.dart`
+  /// whenever the tower layout changes.
   Future<void> seedWizardsTower({
     required String ownerId,
     required String ownerDisplayName,
   }) async {
-    final snapshot = await _collection
-        .where('name', isEqualTo: "The Wizard's Tower")
-        .where('isPublic', isEqualTo: true)
-        .limit(1)
-        .get();
+    final rooms = await _store.listRooms(minVisibility: RoomVisibility.public);
+    final tower = rooms
+        .where((room) => room.displayName == _wizardsTowerName)
+        .firstOrNull;
+    final towerConfig = {
+      RoomData.mapDataKey: RoomData.mapDataJson(wizardsTower),
+      _mapVersionKey: wizardsTowerVersion,
+    };
 
-    if (snapshot.docs.isNotEmpty) {
-      final doc = snapshot.docs.first;
-      final storedVersion = doc.data()['mapVersion'] as String?;
-      if (storedVersion == wizardsTowerVersion) return; // Already up-to-date.
-
-      _log.info('Updating Wizard\'s Tower: $storedVersion → $wizardsTowerVersion');
-      await _collection.doc(doc.id).update({
-        'mapData': _mapDataJson(wizardsTower),
-        'mapVersion': wizardsTowerVersion,
-        'updatedAt': FieldValue.serverTimestamp(),
-      });
+    if (tower == null) {
+      _log.info('Seeding "$_wizardsTowerName" room');
+      await _store.createRoom(NewRoomSpec(
+        displayName: _wizardsTowerName,
+        worldType: _worldType,
+        ownerId: UserId(ownerId),
+        ownerDisplayName: ownerDisplayName,
+        visibility: RoomVisibility.public,
+        worldConfig: towerConfig,
+      ));
       return;
     }
 
-    _log.info('Seeding "The Wizard\'s Tower" room');
-    final room = RoomData(
-      id: '',
-      name: "The Wizard's Tower",
-      ownerId: ownerId,
-      ownerDisplayName: ownerDisplayName,
-      isPublic: true,
-      mapData: wizardsTower,
-    );
-    final data = room.toFirestore();
-    data['createdAt'] = FieldValue.serverTimestamp();
-    data['updatedAt'] = FieldValue.serverTimestamp();
-    data['mapVersion'] = wizardsTowerVersion;
-    await _collection.add(data);
+    final storedVersion = switch (tower.worldConfig[_mapVersionKey]) {
+      final String version => version,
+      _ => null,
+    };
+    if (storedVersion == wizardsTowerVersion) return;
+    _log.info("Updating Wizard's Tower: $storedVersion → $wizardsTowerVersion");
+    await _store.updateRoomConfig(tower.id, towerConfig);
   }
 }

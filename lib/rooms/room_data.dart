@@ -1,17 +1,12 @@
-import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:realm_core/realm_core.dart';
 import 'package:tech_world/flame/maps/game_map.dart';
 import 'package:tech_world/flame/maps/tile_map_format.dart';
 
-/// One-time renames: old Firestore name → current name. On first load the
-/// document is updated in place so the rename is permanent.
-const _renamedRooms = {
-  'The L-Room': 'Imagination Center',
-};
-
 /// A room in Tech World — a persistent map with ownership and access control.
 ///
-/// Each room maps to a Firestore document in the `rooms` collection.
-/// The [mapData] field stores a full [GameMap] serialized via [TileMapFormat].
+/// Read from and written through realm's [RoomConfigStore]: the engine owns the
+/// name, owner, editors and visibility, and the map rides in the room's opaque
+/// world config under [mapDataKey].
 class RoomData {
   const RoomData({
     required this.id,
@@ -20,10 +15,43 @@ class RoomData {
     required this.ownerDisplayName,
     this.editorIds = const [],
     this.isPublic = true,
-    this.createdAt,
-    this.updatedAt,
     required this.mapData,
   });
+
+  /// Builds a room from realm's record of it.
+  ///
+  /// Throws [FormatException] if the world config holds no map.
+  factory RoomData.fromDescriptor(RoomDescriptor room) {
+    final mapJson = switch (room.worldConfig[mapDataKey]) {
+      final Map<String, dynamic> json => json,
+      final other => throw FormatException(
+          'room ${room.id.value}: "$mapDataKey" must be a map, '
+          'got ${other.runtimeType}'),
+    };
+    return RoomData(
+      id: room.id.value,
+      name: room.displayName,
+      ownerId: room.ownerId.value,
+      ownerDisplayName: room.ownerDisplayName ?? '',
+      editorIds: [for (final editor in room.editorIds) editor.value],
+      isPublic: room.visibility == RoomVisibility.public,
+      // The map id and name are stored at the room level, not inside mapData.
+      mapData: TileMapFormat.fromJson({
+        ...mapJson,
+        'id': room.id.value,
+        'name': room.displayName,
+      }),
+    );
+  }
+
+  /// The world-config key the room's map is stored under.
+  static const mapDataKey = 'mapData';
+
+  /// [map] as stored in the world config: its id and name live on the room.
+  static Map<String, dynamic> mapDataJson(GameMap map) =>
+      TileMapFormat.toJson(map)
+        ..remove('id')
+        ..remove('name');
 
   /// Firestore document ID.
   final String id;
@@ -43,84 +71,15 @@ class RoomData {
   /// Whether this room is visible in the public room browser.
   final bool isPublic;
 
-  /// When the room was created.
-  final DateTime? createdAt;
-
-  /// When the room was last updated.
-  final DateTime? updatedAt;
-
   /// The full map definition for this room.
   final GameMap mapData;
 
   /// Whether the given user can edit this room's map.
-  bool canEdit(String userId) => userId == ownerId || editorIds.contains(userId);
+  bool canEdit(String userId) =>
+      userId == ownerId || editorIds.contains(userId);
 
   /// Whether the given user is the owner.
   bool isOwner(String userId) => userId == ownerId;
-
-  /// Deserialize from a Firestore document snapshot.
-  factory RoomData.fromFirestore(DocumentSnapshot<Map<String, dynamic>> doc) {
-    final data = doc.data()!;
-    final mapJson = data['mapData'] as Map<String, dynamic>;
-
-    // Migrate renamed rooms — update Firestore so it self-heals on first load.
-    var name = data['name'] as String;
-    final newName = _renamedRooms[name];
-    if (newName != null) {
-      name = newName;
-      doc.reference.update({'name': newName});
-    }
-
-    // Migrate gray_brick walls to LimeZu. Self-healing: updates Firestore
-    // on first load so it only runs once.
-    final wallsJson = mapJson['walls'] as List<dynamic>?;
-    if (wallsJson != null &&
-        wallsJson.any((w) => w['style'] == 'gray_brick')) {
-      for (final w in wallsJson) {
-        if (w['style'] == 'gray_brick') w['style'] = 'modern_gray_07';
-      }
-      doc.reference.update({'mapData.walls': wallsJson});
-    }
-
-    // The map id and name are stored at the room level, not inside mapData.
-    final gameMap = TileMapFormat.fromJson({
-      ...mapJson,
-      'id': doc.id,
-      'name': name,
-    });
-
-    return RoomData(
-      id: doc.id,
-      name: name,
-      ownerId: data['ownerId'] as String,
-      ownerDisplayName: data['ownerDisplayName'] as String? ?? '',
-      editorIds: (data['editorIds'] as List<dynamic>?)?.cast<String>() ?? [],
-      isPublic: data['isPublic'] as bool? ?? true,
-      createdAt: (data['createdAt'] as Timestamp?)?.toDate(),
-      updatedAt: (data['updatedAt'] as Timestamp?)?.toDate(),
-      mapData: gameMap,
-    );
-  }
-
-  /// Serialize to a Firestore-compatible map.
-  ///
-  /// Excludes `id` (used as the document key) and timestamps
-  /// (set via [FieldValue.serverTimestamp]).
-  Map<String, dynamic> toFirestore() {
-    // Build mapData without id/name — those live at the room level.
-    final fullJson = TileMapFormat.toJson(mapData);
-    fullJson.remove('id');
-    fullJson.remove('name');
-
-    return {
-      'name': name,
-      'ownerId': ownerId,
-      'ownerDisplayName': ownerDisplayName,
-      'editorIds': editorIds,
-      'isPublic': isPublic,
-      'mapData': fullJson,
-    };
-  }
 
   /// Create a copy with updated fields.
   RoomData copyWith({
@@ -136,8 +95,6 @@ class RoomData {
       ownerDisplayName: ownerDisplayName,
       editorIds: editorIds ?? this.editorIds,
       isPublic: isPublic ?? this.isPublic,
-      createdAt: createdAt,
-      updatedAt: updatedAt,
       mapData: mapData ?? this.mapData,
     );
   }

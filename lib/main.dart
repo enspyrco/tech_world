@@ -455,7 +455,7 @@ class _MyAppState extends State<MyApp> {
       );
 
       // Register RoomService for the lobby.
-      _roomService = RoomService();
+      _roomService = RoomService.firestore();
       Locator.add<RoomService>(_roomService!);
 
       // Ensure the Wizard's Tower public room exists and is up-to-date.

@@ -3,6 +3,7 @@ import 'dart:math';
 import 'package:fake_cloud_firestore/fake_cloud_firestore.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:tech_world/flame/maps/game_map.dart';
+import 'package:tech_world/rooms/room_data.dart';
 import 'package:tech_world/rooms/room_service.dart';
 
 /// Tests for the fork-on-save logic.
@@ -41,10 +42,15 @@ void main() {
 
     setUp(() {
       fakeFirestore = FakeFirebaseFirestore();
-      service = RoomService(
+      service = RoomService.firestore(
         collection: fakeFirestore.collection('rooms'),
       );
     });
+
+    Future<RoomData?> fetch(String ownerId, String roomId) async =>
+        (await service.listMyRooms(ownerId))
+            .where((room) => room.id == roomId)
+            .firstOrNull;
 
     test('owner saving updates existing room in place', () async {
       // Create a room owned by user-1.
@@ -62,7 +68,7 @@ void main() {
       // Owner updates in place (single atomic write).
       await service.updateRoomMapAndName(room.id, updatedMap, 'Updated Map');
 
-      final fetched = await service.getRoom(room.id);
+      final fetched = await fetch('user-1', room.id);
       expect(fetched!.name, equals('Updated Map'));
       expect(fetched.mapData.barriers, hasLength(2));
       expect(fetched.ownerId, equals('user-1'));
@@ -95,7 +101,7 @@ void main() {
       );
 
       // Original is untouched.
-      final original = await service.getRoom(originalRoom.id);
+      final original = await fetch('user-1', originalRoom.id);
       expect(original!.name, equals('Original Room'));
       expect(original.ownerId, equals('user-1'));
       expect(original.mapData.barriers, hasLength(1));
@@ -141,15 +147,14 @@ void main() {
       );
       await service.addEditor(room.id, 'user-2');
 
-      final fetched = await service.getRoom(room.id);
+      final fetched = await fetch('user-1', room.id);
 
       // Editor can edit (paint tools), but isOwner is false.
       expect(fetched!.canEdit('user-2'), isTrue);
       expect(fetched.isOwner('user-2'), isFalse);
 
       // So the fork-on-save check triggers a fork.
-      final isOwnedRoom =
-          fetched.id.isNotEmpty && fetched.isOwner('user-2');
+      final isOwnedRoom = fetched.id.isNotEmpty && fetched.isOwner('user-2');
       expect(isOwnedRoom, isFalse);
     });
   });
