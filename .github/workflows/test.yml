@@ -1,5 +1,7 @@
 name: Test on PR
-on: pull_request
+on:
+  pull_request:
+  merge_group:
 permissions:
   contents: read
 jobs:
@@ -14,6 +16,13 @@ jobs:
       - name: Check if docs-only change
         id: filter
         run: |
+          # The merge queue is the last gate before main: always test there.
+          # (github.base_ref is empty on merge_group, so the diff below would fail.)
+          if [ "${{ github.event_name }}" = merge_group ]; then
+            echo "docs_only=false" >> $GITHUB_OUTPUT
+            exit 0
+          fi
+
           # Get list of changed files in PR
           CHANGED_FILES=$(git diff --name-only origin/${{ github.base_ref }}...HEAD)
           echo "Changed files:"
