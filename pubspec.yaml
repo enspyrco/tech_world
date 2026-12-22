@@ -34,12 +34,12 @@ dependencies:
   realm_core:
     git:
       url: https://github.com/enspyrco/realm.git
-      ref: 229e7ac6d59c19438efed30e6e0db16304014720
+      ref: 2870d6bf2a47ccdcbea21fef48ece985bfe86b04
       path: packages/realm_core
   realm_firebase:
     git:
       url: https://github.com/enspyrco/realm.git
-      ref: 229e7ac6d59c19438efed30e6e0db16304014720
+      ref: 2870d6bf2a47ccdcbea21fef48ece985bfe86b04
       path: packages/realm_firebase
   livekit_client: ^2.5.1
   dart_webrtc: ^1.6.0 # MediaStreamTrackWeb typed access to jsTrack
