@@ -51,7 +51,7 @@ void main() {
 
     setUp(() {
       fakeFirestore = FakeFirebaseFirestore();
-      roomService = RoomService(
+      roomService = RoomService.firestore(
         collection: fakeFirestore.collection('rooms'),
       );
       userProfileService = UserProfileService(
