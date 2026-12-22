@@ -23,8 +23,15 @@ void main() {
   setUp(() async {
     firestore = FakeFirebaseFirestore();
     // Seed one public room.
-    await firestore.collection('rooms').doc(_room.id).set(_room.toFirestore());
-    roomService = RoomService(collection: firestore.collection('rooms'));
+    await firestore.collection('rooms').doc(_room.id).set({
+      'name': _room.name,
+      'ownerId': _room.ownerId,
+      'ownerDisplayName': _room.ownerDisplayName,
+      'isPublic': true,
+      RoomData.mapDataKey: RoomData.mapDataJson(_room.mapData),
+    });
+    roomService =
+        RoomService.firestore(collection: firestore.collection('rooms'));
     presenceService = PresenceService(firestore: firestore);
   });
 
