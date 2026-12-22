@@ -214,9 +214,7 @@ There was a second implementation, `ProximityService`, holding the same preferen
 
 ## Testing
 
-**CI** (`.github/workflows/`): docs-skip → `flutter analyze` → `flutter test --coverage` (45% threshold). A tripwire step fails if `pubspec.yaml` declares `workspace:` members, because root `flutter test` never runs a member's tests; it replaced the member-test loop when the engine moved to `enspyrco/realm`, whose own CI runs the engine's guards.
-
-**Excluded from coverage:** `video_frame_ffi.dart`, `video_frame_web_stub.dart`, `video_frame_web_v2_stub.dart`, `video_bubble_component.dart`, `auth_service.dart`, `predefined_tilesets.dart`.
+**CI** (`.github/workflows/`): docs-skip → `flutter analyze` → `flutter test`. A tripwire step fails if `pubspec.yaml` declares `workspace:` members, because root `flutter test` never runs a member's tests; it replaced the member-test loop when the engine moved to `enspyrco/realm`, whose own CI runs the engine's guards.
 
 **Note:** `dart_webrtc` imports must stay behind conditional exports (`direct_track_capture.dart`) or native tests break.
 
