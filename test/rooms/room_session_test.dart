@@ -442,6 +442,38 @@ void main() {
       await stubs.connectionLost.close();
     });
 
+    test('a loss arriving mid-reconnect, after re-enter, stops the heartbeat',
+        () async {
+      final liveKit = _FakeLiveKit();
+      final stubs = _stubLiveKit(liveKit);
+      when(liveKit.connect).thenAnswer((_) async => ConnectionResult.connected);
+      final spy = _SpyPresence();
+      final session = heartbeatSession(liveKit, spy);
+      await session.connect();
+
+      // Hold the reconnect inside enableMedia, which runs after re-enter has
+      // restarted the heartbeat and while the loop still counts as running.
+      final mediaGate = Completer<bool>();
+      when(() => liveKit.setCameraEnabled(any()))
+          .thenAnswer((_) => mediaGate.future);
+
+      stubs.connectionLost.add('first-drop');
+      await Future<void>.delayed(const Duration(milliseconds: 20));
+      expect(session.isHeartbeating, isTrue,
+          reason: 'precondition: re-enter restarted the heartbeat');
+
+      stubs.connectionLost.add('second-drop');
+      await Future<void>.delayed(Duration.zero);
+      mediaGate.complete(true);
+      await Future<void>.delayed(const Duration(milliseconds: 20));
+
+      expect(session.isHeartbeating, isFalse,
+          reason: 'the second loss means not present, even mid-reconnect');
+
+      await session.leave();
+      await stubs.connectionLost.close();
+    });
+
     test('a failed connect does not write presence', () async {
       final liveKit = _FakeLiveKit();
       _stubLiveKit(liveKit);

@@ -32,8 +32,10 @@ class PresenceService {
 
   /// How far ahead `expireAt` is stamped. The TTL policy deletes the doc once
   /// it passes, so this is "how long a ghost lingers in storage" — never what
-  /// readers see. Must stay inside the window `firestore.rules` accepts.
-  static const expireAfter = Duration(hours: 1);
+  /// readers see. Stamped from the device clock, which the server does not
+  /// share: `firestore.rules` accepts (now, now + 48h), so a device clock up to
+  /// this far off either way still writes presence.
+  static const expireAfter = Duration(hours: 24);
 
   static const _collection = 'presence';
 
@@ -120,6 +122,12 @@ class PresenceService {
             emit(onlyIfChanged: false);
           },
           onError: controller.addError,
+          // A closed source closes the view; ticking on would re-filter a
+          // frozen list and show everyone leaving one by one.
+          onDone: () {
+            recheck?.cancel();
+            controller.close();
+          },
         );
         recheck = Timer.periodic(
             recheckEvery, (_) => emit(onlyIfChanged: true));

@@ -360,11 +360,13 @@ class RoomSession {
 
   Future<void> _handleConnectionLost(String? reason) async {
     _log.warning('LiveKit connection lost: $reason');
+    // Disconnected is not present: let the doc go stale. Stopped before the
+    // guard so a loss arriving mid-reconnect, after the loop's re-enter has
+    // restarted the timer, still stops it. A successful reconnect re-enters,
+    // which restarts the heartbeat.
+    _stopHeartbeat();
     if (_isReconnecting || _disposed) return;
     _isReconnecting = true;
-    // Disconnected is not present: let the doc go stale. A successful
-    // reconnect re-enters, which restarts the heartbeat.
-    _stopHeartbeat();
 
     // Show failure banner and reset bot status.
     connectionFailed.value = true;

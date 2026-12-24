@@ -1,8 +1,19 @@
+import 'dart:async';
+
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:fake_cloud_firestore/fake_cloud_firestore.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:mocktail/mocktail.dart';
 import 'package:tech_world/rooms/presence_entry.dart';
 import 'package:tech_world/rooms/presence_service.dart';
+
+class _MockFirestore extends Mock implements FirebaseFirestore {}
+
+// Mock is the only way to hand watchAll a snapshot stream that ends;
+// fake_cloud_firestore's never does.
+// ignore: subtype_of_sealed_class
+class _MockCollection extends Mock
+    implements CollectionReference<Map<String, dynamic>> {}
 
 void main() {
   late FakeFirebaseFirestore firestore;
@@ -247,6 +258,35 @@ void main() {
       expect(emissions.length, 2);
 
       await sub.cancel();
+    });
+  });
+
+  group('PresenceService.watchAll source ending', () {
+    test('closes, and stops ticking, when the Firestore listener ends',
+        () async {
+      final source = StreamController<QuerySnapshot<Map<String, dynamic>>>();
+      final db = _MockFirestore();
+      final presence = _MockCollection();
+      when(() => db.collection('presence')).thenReturn(presence);
+      when(presence.snapshots).thenAnswer((_) => source.stream);
+      final svc = PresenceService(firestore: db);
+
+      var done = false;
+      final errors = <Object>[];
+      var emissions = 0;
+      svc.watchAll(recheckEvery: const Duration(milliseconds: 10)).listen(
+          (_) => emissions++,
+          onError: errors.add,
+          onDone: () => done = true);
+      await Future<void>.delayed(Duration.zero);
+
+      source.addError(StateError('permission-denied'));
+      await source.close();
+      await Future<void>.delayed(const Duration(milliseconds: 40));
+
+      expect(errors, hasLength(1), reason: 'the error is still forwarded');
+      expect(done, isTrue, reason: 'a closed source closes the view');
+      expect(emissions, 0, reason: 'no tick re-filters a frozen list');
     });
   });
 

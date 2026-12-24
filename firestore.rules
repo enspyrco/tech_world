@@ -31,10 +31,12 @@ service cloud.firestore {
       //
       // expireAt drives the TTL policy (firestore.indexes.json) that deletes
       // ghosts. It is client-stamped (rules cannot compute a future time), so
-      // bound it: strictly in the future and under 2h ahead — a client cannot
-      // pin a doc for days. Optional, so older app builds that predate it can
-      // still write presence (their docs are hidden by staleness, just not
-      // TTL-collected).
+      // bound it: in the future and under 48h ahead. The client stamps its own
+      // clock + 24h, so a device clock up to 24h off either way still passes.
+      // A wide bound costs little: the doc is keyed by uid (one per user) and
+      // visibility comes from the server-pinned lastSeen, never expireAt.
+      // Optional, so older app builds that predate it can still write
+      // presence (their docs are hidden by staleness, just not TTL-collected).
       allow create, update: if request.auth != null &&
         request.auth.uid == userId &&
         request.resource.data.userId == userId &&
@@ -42,7 +44,7 @@ service cloud.firestore {
         (!('expireAt' in request.resource.data) ||
           (request.resource.data.expireAt is timestamp &&
            request.resource.data.expireAt > request.time &&
-           request.resource.data.expireAt < request.time + duration.value(2, 'h')));
+           request.resource.data.expireAt < request.time + duration.value(48, 'h')));
       // Delete: only your own doc (request.resource is null on delete, so the
       // field check above cannot apply here).
       allow delete: if request.auth != null && request.auth.uid == userId;
