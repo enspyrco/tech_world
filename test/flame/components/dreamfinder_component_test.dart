@@ -223,25 +223,23 @@ void main() {
           id: 'bot-dreamfinder',
           displayName: 'Dreamfinder',
           pathComponent: pathComponent,
+          random: Random(7),
         );
 
         await game.world.add(pathComponent);
         await game.world.add(df);
         await game.ready();
+        final spawn = df.position.clone();
 
-        // Needs enough time for: initial cooldown (3-8s) + path walk +
-        // arrival + working cooldown (5-12s) + second wander start + arrival.
-        // 60 seconds covers worst-case random paths across 50x50 grid.
-        for (var i = 0; i < 600; i++) {
-          game.update(0.1);
-        }
+        // Working is also the spawn state, so the end state alone proves
+        // nothing: record the states DF passes through instead.
+        final states = _runRecording(game, df, ticks: 600);
 
-        // After enough time, DF should be working at a destination
-        // (or walking to one — both indicate the loop is active).
-        final isActive = df.current == DreamfinderState.working ||
-            df.current?.name.startsWith('walk') == true;
-        expect(isActive, isTrue,
-            reason: 'Dreamfinder should be working or walking');
+        final firstWalk = states.indexWhere(_isWalk);
+        expect(firstWalk, isNot(-1), reason: 'Dreamfinder never walked');
+        expect(states.indexOf(DreamfinderState.working, firstWalk), isNot(-1),
+            reason: 'Dreamfinder walked but never settled back to working');
+        expect(df.position, isNot(spawn), reason: 'the walk moved him');
       },
     );
 
@@ -254,6 +252,7 @@ void main() {
           id: 'bot-dreamfinder',
           displayName: 'Dreamfinder',
           pathComponent: pathComponent,
+          random: Random(7),
         );
 
         await game.world.add(pathComponent);
@@ -262,14 +261,12 @@ void main() {
 
         df.noticePlayer(Vector2(320, 160));
 
-        for (var i = 0; i < 200; i++) {
-          game.update(0.1);
-        }
+        final states = _runRecording(game, df, ticks: 200);
 
-        final isActive = df.current == DreamfinderState.working ||
-            df.current?.name.startsWith('walk') == true;
-        expect(isActive, isTrue,
-            reason: 'Dreamfinder should resume wandering after greeting');
+        final greeted = states.indexOf(DreamfinderState.surprised);
+        expect(greeted, isNot(-1), reason: 'precondition: the greeting played');
+        expect(states.indexWhere(_isWalk, greeted), isNot(-1),
+            reason: 'Dreamfinder should walk again after greeting');
       },
     );
 
@@ -420,4 +417,20 @@ void main() {
       }
     });
   });
+}
+
+bool _isWalk(DreamfinderState? s) => s?.name.startsWith('walk') ?? false;
+
+/// Tick [game] in 0.1s steps, returning each state change [df] goes through.
+List<DreamfinderState?> _runRecording(
+  TestGameWithDreamfinder game,
+  DreamfinderComponent df, {
+  required int ticks,
+}) {
+  final states = <DreamfinderState?>[df.current];
+  for (var i = 0; i < ticks; i++) {
+    game.update(0.1);
+    if (df.current != states.last) states.add(df.current);
+  }
+  return states;
 }
