@@ -101,7 +101,7 @@ jobs:
           printf '{"build":"%s","deployedAt":"%s"}\n' \
             "$GITHUB_SHA" "$DEPLOYED_AT" > web/version.json
           cat web/version.json
-      - run: flutter build web --wasm --pwa-strategy=none --dart-define="DREAMFINDER_API_KEY=$DREAMFINDER_API_KEY" --dart-define="APP_BUILD_SHA=${APP_BUILD_SHA}"
+      - run: flutter build web --wasm --dart-define="DREAMFINDER_API_KEY=$DREAMFINDER_API_KEY" --dart-define="APP_BUILD_SHA=${APP_BUILD_SHA}"
         env:
           DREAMFINDER_API_KEY: ${{ secrets.DREAMFINDER_API_KEY }}
           APP_BUILD_SHA: ${{ steps.build_sha.outputs.sha }}
